@@ -71,6 +71,13 @@
                 <PropertyName>PrimaryGroupId</PropertyName>
               </ExpressionBinding>
               <NewLine />
+              <Text>MemberOf: </Text>
+              <ExpressionBinding>
+                <ScriptBlock>
+                  if ($PSItem.MemberOf) { "`n  " + ($PSItem.MemberOf -join "`n  ") }
+                </ScriptBlock>
+              </ExpressionBinding>
+              <NewLine />
               <Text>AdminCount: </Text>
               <ExpressionBinding>
                 <PropertyName>AdminCount</PropertyName>

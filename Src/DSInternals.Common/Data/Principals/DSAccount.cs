@@ -283,6 +283,15 @@ public class DSAccount
     }
 
     /// <summary>
+    /// Gets the distinguished names of the groups that this account is a direct member of.
+    /// </summary>
+    public string[]? MemberOf
+    {
+        get;
+        private set;
+    }
+
+    /// <summary>
     /// Indicates that a given object has had its ACLs changed to a more secure value
     /// by the system because it was a member of one of the administrative groups
     /// (directly or transitively).
@@ -408,6 +417,14 @@ public class DSAccount
         {
             // Note: DN loading from the DB involves one or more seeks.
             this.DistinguishedName = dsObject.DistinguishedName;
+        }
+
+        if (propertySets.HasFlag(AccountPropertySets.MemberOf))
+        {
+            // Group memberships (the computed memberOf back-link). The directory object source resolves
+            // it; for the offline database this is a reverse lookup over the link table.
+            dsObject.ReadGroupMembership(out string[] memberOf);
+            this.MemberOf = memberOf;
         }
 
         if (propertySets.HasFlag(AccountPropertySets.SecurityDescriptor))

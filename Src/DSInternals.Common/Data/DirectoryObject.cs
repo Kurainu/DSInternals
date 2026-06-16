@@ -38,6 +38,11 @@ public abstract class DirectoryObject
 
     public abstract void ReadLinkedValues(string attributeName, out byte[][] values);
 
+    public virtual void ReadGroupMembership(out string[] groups)
+    {
+        groups = null;
+    }
+
     public abstract string DistinguishedName
     {
         get;

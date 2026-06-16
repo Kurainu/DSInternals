@@ -117,7 +117,12 @@ public enum AccountPropertySets : int
     Manager = 1 << 15,
 
     /// <summary>
+    /// The distinguished names of the groups that the account is a direct member of.
+    /// </summary>
+    MemberOf = 1 << 16,
+
+    /// <summary>
     /// All available property sets.
     /// </summary>
-    All = DistinguishedName | GenericInfo | SecurityDescriptor | Secrets | KeyCredentials | RoamedCredentials | LAPS | ManagedBy | Manager
+    All = DistinguishedName | GenericInfo | SecurityDescriptor | Secrets | KeyCredentials | RoamedCredentials | LAPS | ManagedBy | Manager | MemberOf
 }

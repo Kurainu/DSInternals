@@ -217,6 +217,37 @@ public sealed class DatastoreObject : DirectoryObject
             .Select(link => link.LinkData.Cut(sizeof(int))).ToArray();
     }
 
+    public override void ReadGroupMembership(out string[] groups)
+    {
+        // memberOf is the back-link of the member link, so resolve the groups whose member attribute points at this object.
+        IReadOnlyCollection<DNTag> groupDNTags = this.context.LinkResolver.GetReferrers(this.DNTag, CommonDirectoryAttributes.Member);
+
+        if (groupDNTags.Count == 0)
+        {
+            // Return null rather than an empty array, to match the "not set" convention of the other readers.
+            groups = null;
+            return;
+        }
+
+        // Translate each group's DN Tag to its distinguished name, skipping any dangling link to an object no longer in the database.
+        var resolved = new List<string>(groupDNTags.Count);
+        foreach (DNTag groupDNTag in groupDNTags)
+        {
+            try
+            {
+                resolved.Add(this.context.DistinguishedNameResolver.Resolve(groupDNTag).ToString());
+            }
+            catch (DirectoryObjectNotFoundException)
+            {
+                // The referenced group is no longer present in the database, so skip it.
+            }
+        }
+
+        // Sort for a deterministic result; the reverse index is backed by a hash set with no defined order.
+        resolved.Sort(StringComparer.OrdinalIgnoreCase);
+        groups = resolved.Count > 0 ? resolved.ToArray() : null;
+    }
+
     public bool SetAttribute<T>(string name, T? newValue) where T : struct
     {
         // TODO: This must be called from a transaction
