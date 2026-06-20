@@ -31,6 +31,8 @@
     </PackageReference>
     <!-- The tool is only used for generating reference assemblies for DSInternals.Replication.Interop. -->
     <PackageDownload Include="JetBrains.Refasmer.CliTool" version="[2.0.3]" />
+    <PackageReference Include="System.DirectoryServices.Protocols" Condition="'$(TargetFramework)' != 'net48'" />
+    <Reference Include="System.DirectoryServices.Protocols" Condition="'$(TargetFramework)' == 'net48'" />
   </ItemGroup>
 
   <ItemGroup>

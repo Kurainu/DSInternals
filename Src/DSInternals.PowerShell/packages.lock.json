@@ -88,7 +88,7 @@
       "dsinternals.adsi": {
         "type": "Project",
         "dependencies": {
-          "DSInternals.Common": "[6.5.0, )"
+          "DSInternals.Common": "[7.0.0, )"
         }
       },
       "dsinternals.common": {
@@ -105,7 +105,7 @@
       "dsinternals.datastore": {
         "type": "Project",
         "dependencies": {
-          "DSInternals.Common": "[6.5.0, )",
+          "DSInternals.Common": "[7.0.0, )",
           "DSInternals.ManagedEsent.Interop": "[2.0.4.1, )",
           "DSInternals.ManagedEsent.Isam": "[2.0.4.1, )"
         }
@@ -113,19 +113,19 @@
       "dsinternals.replication": {
         "type": "Project",
         "dependencies": {
-          "DSInternals.Common": "[6.5.0, )"
+          "DSInternals.Common": "[7.0.0, )"
         }
       },
       "dsinternals.replication.model": {
         "type": "Project",
         "dependencies": {
-          "DSInternals.Common": "[6.5.0, )"
+          "DSInternals.Common": "[7.0.0, )"
         }
       },
       "dsinternals.sam": {
         "type": "Project",
         "dependencies": {
-          "DSInternals.Common": "[6.5.0, )"
+          "DSInternals.Common": "[7.0.0, )"
         }
       },
       "DSInternals.ManagedEsent.Interop": {
@@ -230,6 +230,12 @@
         "resolved": "9.0.8",
         "contentHash": "xN2JrOfhcOyswOflVZG27XlFJDPPqU7AQtAAStWcnKoC8W9XCLOLdAYIrrwiZMfeRhavVErI8HkSO/c2TQ+z2g=="
       },
+      "System.DirectoryServices.Protocols": {
+        "type": "Direct",
+        "requested": "[9.0.8, )",
+        "resolved": "9.0.8",
+        "contentHash": "n//z9hQr+zGvv6nDN8B0aKyz90FFsVbbzDNHtx/ieOzkxYdcfEzf2q7EpkHMBNofxvD7QrM8AQrS7+jJQyRIsw=="
+      },
       "Microsoft.Build.Tasks.Git": {
         "type": "Transitive",
         "resolved": "8.0.0",
@@ -243,7 +249,7 @@
       "dsinternals.adsi": {
         "type": "Project",
         "dependencies": {
-          "DSInternals.Common": "[6.5.0, )",
+          "DSInternals.Common": "[7.0.0, )",
           "System.DirectoryServices": "[9.0.8, )"
         }
       },
@@ -256,7 +262,7 @@
       "dsinternals.datastore": {
         "type": "Project",
         "dependencies": {
-          "DSInternals.Common": "[6.5.0, )",
+          "DSInternals.Common": "[7.0.0, )",
           "DSInternals.ManagedEsent.Interop": "[2.0.4.1, )",
           "DSInternals.ManagedEsent.Isam": "[2.0.4.1, )"
         }
@@ -264,19 +270,20 @@
       "dsinternals.replication": {
         "type": "Project",
         "dependencies": {
-          "DSInternals.Common": "[6.5.0, )"
+          "DSInternals.Common": "[7.0.0, )",
+          "System.DirectoryServices.Protocols": "[9.0.8, )"
         }
       },
       "dsinternals.replication.model": {
         "type": "Project",
         "dependencies": {
-          "DSInternals.Common": "[6.5.0, )"
+          "DSInternals.Common": "[7.0.0, )"
         }
       },
       "dsinternals.sam": {
         "type": "Project",
         "dependencies": {
-          "DSInternals.Common": "[6.5.0, )"
+          "DSInternals.Common": "[7.0.0, )"
         }
       },
       "DSInternals.ManagedEsent.Interop": {

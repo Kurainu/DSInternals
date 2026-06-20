@@ -14,7 +14,7 @@ public sealed class ReplicationResult
     /// <param name="hasMore">Indicates whether there are more objects to replicate.</param>
     /// <param name="cookie">A cookie for continuation.</param>
     /// <param name="totalObjectCount">The total number of objects available for replication.</param>
-    public ReplicationResult(List<ReplicaObject> objects, bool hasMore, ReplicationCookie cookie, PrefixTable prefixTable, int totalObjectCount)
+    public ReplicationResult(List<ReplicaObject> objects, bool hasMore, ReplicationCookie cookie, PrefixTable prefixTable, int totalObjectCount, ReplicatedLinkedValueCollection? linkedValues = null)
     {
         ArgumentNullException.ThrowIfNull(objects);
         ArgumentNullException.ThrowIfNull(cookie);
@@ -24,6 +24,7 @@ public sealed class ReplicationResult
         this.Cookie = cookie;
         this.PrefixTable = prefixTable;
         this.TotalObjectCount = totalObjectCount;
+        this.LinkedValues = linkedValues;
     }
 
     /// <summary>
@@ -50,4 +51,10 @@ public sealed class ReplicationResult
     /// The total number of objects available for replication.
     /// </summary>
     public readonly int TotalObjectCount;
+
+    /// <summary>
+    /// The linked attribute values (such as group <c>member</c> links) from this replication cycle,
+    /// keyed by source object GUID, or <see langword="null"/> when they were not requested.
+    /// </summary>
+    public readonly ReplicatedLinkedValueCollection? LinkedValues;
 }

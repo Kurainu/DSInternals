@@ -34,5 +34,6 @@ namespace DSInternals::Replication::Interop
 		static ReplicaAttributeCollection^ ReadAttributes(const ATTRBLOCK& attributes);
 		static ReplicaObject^ ReadObject(const ENTINF& object, BaseSchema^ schema);
 		static List<ReplicaObject^>^ ReadObjects(const REPLENTINFLIST* objects, int objectCount, const REPLVALINF_V3* linkedValues, int valueCount, BaseSchema^ schema);
+		static List<ReplicaObject^>^ ReadObjects(const REPLENTINFLIST* objects, int objectCount, const REPLVALINF_V3* linkedValues, int valueCount, BaseSchema^ schema, ReplicatedLinkedValueCollection^% linkedValueCollection);
 	};
 }

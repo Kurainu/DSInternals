@@ -279,13 +279,14 @@ namespace DSInternals::Replication::Interop
         // Only load the prefixes during the first replication cycle.
         PrefixTable^ prefixTable = cookie->IsInitial ? RpcTypeConverter::ToManaged(reply->PrefixTableSrc) : nullptr;
 
-        auto objects = RpcTypeConverter::ReadObjects(reply->pObjects, reply->cNumObjects, reply->rgValues, reply->cNumValues, this->_schema);
+        ReplicatedLinkedValueCollection^ linkedValues = nullptr;
+        auto objects = RpcTypeConverter::ReadObjects(reply->pObjects, reply->cNumObjects, reply->rgValues, reply->cNumValues, this->_schema, linkedValues);
         USN_VECTOR usnTo = reply->usnvecTo;
         Guid invocationId = RpcTypeConverter::ToManaged(reply->uuidInvocIdSrc);
         auto newCookie = gcnew ReplicationCookie(cookie->NamingContext, invocationId, usnTo.usnHighObjUpdate, usnTo.usnHighPropUpdate, usnTo.usnReserved);
         bool hasMoreData = reply->fMoreData != FALSE;
 
-        return gcnew ReplicationResult(objects, hasMoreData, newCookie, prefixTable, reply->cNumNcSizeObjects);
+        return gcnew ReplicationResult(objects, hasMoreData, newCookie, prefixTable, reply->cNumNcSizeObjects, linkedValues);
     }
 
     ReplicaObject^ DrsConnection::ReplicateSingleObject(String^ distinguishedName)

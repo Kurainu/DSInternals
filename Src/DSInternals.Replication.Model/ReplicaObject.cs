@@ -14,6 +14,7 @@ public class ReplicaObject : DirectoryObject
     private string distinguishedName;
     private Guid guid;
     private SecurityIdentifier? sid;
+    private string[] groupMembership;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ReplicaObject"/> class.
@@ -129,6 +130,28 @@ public class ReplicaObject : DirectoryObject
                 this.Attributes.Add(attribute);
             }
         }
+    }
+
+    /// <summary>
+    /// Sets the group memberships (the computed memberOf back-link) for this object.
+    /// </summary>
+    /// <param name="groups">The distinguished names of the groups this object is a direct member of.</param>
+    /// <remarks>
+    /// Back-links are never transmitted by the replication protocol, so they cannot be derived from a
+    /// single object. The replication client computes them after replicating the whole partition by
+    /// inverting every group's forward member links, and adds the result here.
+    /// </remarks>
+    public void SetGroupMembership(string[] groups)
+    {
+        this.groupMembership = groups;
+    }
+
+    /// <inheritdoc/>
+    public override void ReadGroupMembership(out string[] groups)
+    {
+        // Returns whatever the replication client injected via SetGroupMembership, or null if group
+        // membership was not requested or could not be computed (e.g. single-object replication).
+        groups = this.groupMembership;
     }
 
     /// <summary>

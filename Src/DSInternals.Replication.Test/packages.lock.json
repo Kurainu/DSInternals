@@ -267,7 +267,7 @@
       "dsinternals.replication": {
         "type": "Project",
         "dependencies": {
-          "DSInternals.Common": "[6.5.0, )"
+          "DSInternals.Common": "[7.0.0, )"
         }
       },
       "System.Buffers": {
@@ -547,7 +547,8 @@
       "dsinternals.replication": {
         "type": "Project",
         "dependencies": {
-          "DSInternals.Common": "[6.5.0, )"
+          "DSInternals.Common": "[7.0.0, )",
+          "System.DirectoryServices.Protocols": "[9.0.8, )"
         }
       },
       "System.Buffers": {
@@ -555,6 +556,12 @@
         "requested": "[4.6.1, )",
         "resolved": "4.5.1",
         "contentHash": "Rw7ijyl1qqRS0YQD/WycNst8hUUMgrMH4FCn1nNm27M4VxchZ1js3fVjQaANHO5f3sN4isvP4a+Met9Y4YomAg=="
+      },
+      "System.DirectoryServices.Protocols": {
+        "type": "CentralTransitive",
+        "requested": "[9.0.8, )",
+        "resolved": "9.0.8",
+        "contentHash": "n//z9hQr+zGvv6nDN8B0aKyz90FFsVbbzDNHtx/ieOzkxYdcfEzf2q7EpkHMBNofxvD7QrM8AQrS7+jJQyRIsw=="
       },
       "System.Formats.Cbor": {
         "type": "CentralTransitive",
@@ -788,7 +795,8 @@
       "dsinternals.replication": {
         "type": "Project",
         "dependencies": {
-          "DSInternals.Common": "[6.5.0, )"
+          "DSInternals.Common": "[7.0.0, )",
+          "System.DirectoryServices.Protocols": "[9.0.8, )"
         }
       },
       "System.Buffers": {
@@ -796,6 +804,12 @@
         "requested": "[4.6.1, )",
         "resolved": "4.5.1",
         "contentHash": "Rw7ijyl1qqRS0YQD/WycNst8hUUMgrMH4FCn1nNm27M4VxchZ1js3fVjQaANHO5f3sN4isvP4a+Met9Y4YomAg=="
+      },
+      "System.DirectoryServices.Protocols": {
+        "type": "CentralTransitive",
+        "requested": "[9.0.8, )",
+        "resolved": "9.0.8",
+        "contentHash": "n//z9hQr+zGvv6nDN8B0aKyz90FFsVbbzDNHtx/ieOzkxYdcfEzf2q7EpkHMBNofxvD7QrM8AQrS7+jJQyRIsw=="
       },
       "System.Formats.Cbor": {
         "type": "CentralTransitive",

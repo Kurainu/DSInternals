@@ -251,9 +251,14 @@ namespace DSInternals::Replication::Interop
 
 	List<ReplicaObject^>^ RpcTypeConverter::ReadObjects(const REPLENTINFLIST* objects, int objectCount, const REPLVALINF_V3* linkedValues, int valueCount, BaseSchema^ schema)
 	{
+		ReplicatedLinkedValueCollection^ ignored = nullptr;
+		return ReadObjects(objects, objectCount, linkedValues, valueCount, schema, ignored);
+	}
+
+	List<ReplicaObject^>^ RpcTypeConverter::ReadObjects(const REPLENTINFLIST* objects, int objectCount, const REPLVALINF_V3* linkedValues, int valueCount, BaseSchema^ schema, ReplicatedLinkedValueCollection^% linkedValueCollection)
+	{
 		// Read linked values first
-		// TODO: Handle the case when linked attributes of an object are split between several responses.
-		auto linkedValueCollection = gcnew ReplicatedLinkedValueCollection();
+		auto collection = gcnew ReplicatedLinkedValueCollection();
 		for (int i = 0; i < valueCount; i++)
 		{
 			auto linkedValue = linkedValues[i];
@@ -261,7 +266,7 @@ namespace DSInternals::Replication::Interop
 			{
 				auto objectId = RpcTypeConverter::ToManaged(linkedValue.pObject->Guid);
 				auto attribute = ReadAttribute(linkedValue);
-				linkedValueCollection->Add(objectId, attribute);
+				collection->Add(objectId, attribute);
 			}
 		}
 
@@ -271,10 +276,14 @@ namespace DSInternals::Replication::Interop
 		while (currentObject != nullptr)
 		{
 			auto managedObject = ReadObject(currentObject->Entinf, schema);
-			managedObject->LoadLinkedValues(linkedValueCollection);
+			managedObject->LoadLinkedValues(collection);
 			managedObjects->Add(managedObject);
 			currentObject = currentObject->pNextEntInf;
 		}
+
+		// Return the linked values so a partition-wide caller can accumulate them across cycles, because
+		// the server can split a large group's members across several responses.
+		linkedValueCollection = collection;
 		return managedObjects;
 	}
 }

@@ -1,4 +1,5 @@
-﻿using System.Globalization;
+﻿using System.DirectoryServices.Protocols;
+using System.Globalization;
 using System.Net;
 using System.Security.Principal;
 using DSInternals.Common;
@@ -54,6 +55,9 @@ public class DirectoryReplicationClient : IDisposable, IKdsRootKeyResolver
     private bool _isFullSchemaLoaded = false;
     private RpcBinding _rpcBinding;
     private DrsConnection _drsConnection;
+    private readonly string _server;
+    private readonly NetworkCredential _credential;
+    private readonly Lazy<LdapConnection> _ldapConnection;
     private IKdsRootKeyResolver _rootKeyResolver;
     private readonly Lazy<(string DomainNamingContext, string NetBIOSDomainName)> _domainInfo;
     private readonly Lazy<string[]> _namingContexts;
@@ -111,6 +115,10 @@ public class DirectoryReplicationClient : IDisposable, IKdsRootKeyResolver
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(server);
         var schema = BaseSchema.Create();
+        // Retained so a single object's memberOf back-link can be read over LDAP on demand.
+        this._server = server;
+        this._credential = credential;
+        this._ldapConnection = new Lazy<LdapConnection>(this.CreateLdapConnection);
         this._rpcBinding = new RpcBinding(server, RpcProtseq.ncacn_ip_tcp);
         string spn = String.Format(CultureInfo.InvariantCulture, ServicePrincipalNameFormat, server);
         this._rpcBinding.AuthenticateAs(spn, credential, RpcAuthenticationLevel.PacketPrivacy, RpcAuthenticationType.Negotiate);
@@ -158,9 +166,133 @@ public class DirectoryReplicationClient : IDisposable, IKdsRootKeyResolver
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(domainNamingContext);
 
+        if (propertySets.HasFlag(AccountPropertySets.MemberOf))
+        {
+            return GetAccountsWithGroupMembership(domainNamingContext, progress, propertySets, cancellationToken);
+        }
+
         return ReplicateAllObjects(domainNamingContext, progress, cancellationToken)
             .Select(dsObject => AccountFactory.CreateAccount(dsObject, this.NetBIOSDomainName, _secretDecryptor.Value, _rootKeyResolver, propertySets))
             .Where(account => account != null); // CreateAccount returns null for other object types
+    }
+
+    /// <summary>
+    /// Replicates the whole partition and computes each object's memberOf by inverting the forward
+    /// member links, yielding the accounts with their group membership set.
+    /// </summary>
+    private IEnumerable<DSAccount> GetAccountsWithGroupMembership(string domainNamingContext, IProgress<ReplicationProgress> progress, AccountPropertySets propertySets, CancellationToken cancellationToken)
+    {
+        // Buffer the whole partition, because a member's groups are only known once every group has been replicated.
+        // Member links are accumulated from every cycle by source GUID, so that large groups split across cycles are not truncated.
+        var objects = new List<ReplicaObject>();
+        var distinguishedNamesByGuid = new Dictionary<Guid, string>();
+        var membershipIndex = new GroupMembershipIndex<Guid>();
+
+        ReplicationCookie currentCookie = new(domainNamingContext);
+        ReplicationResult result;
+        int processedObjectCount = 0;
+        do
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            result = this._drsConnection.ReplicateAllObjects(currentCookie);
+
+            processedObjectCount += result.Objects.Count;
+            progress?.Report(new ReplicationProgress(result.Cookie, processedObjectCount, result.TotalObjectCount));
+
+            foreach (ReplicaObject obj in result.Objects)
+            {
+                objects.Add(obj);
+                distinguishedNamesByGuid[obj.Guid] = obj.DistinguishedName;
+            }
+
+            AddMemberLinksToIndex(result.LinkedValues, membershipIndex);
+
+            currentCookie = result.Cookie;
+        } while (result.HasMoreData);
+
+        // Compute the group membership of each object and create the accounts.
+        foreach (ReplicaObject obj in objects)
+        {
+            IReadOnlyCollection<Guid> groupGuids = membershipIndex.GetGroups(obj.Guid);
+            if (groupGuids.Count > 0)
+            {
+                var groupDns = new List<string>(groupGuids.Count);
+                foreach (Guid groupGuid in groupGuids)
+                {
+                    if (distinguishedNamesByGuid.TryGetValue(groupGuid, out string groupDn))
+                    {
+                        groupDns.Add(groupDn);
+                    }
+                }
+
+                // Sort the group names so that the result is stable, because the index is backed by a hash set.
+                groupDns.Sort(StringComparer.OrdinalIgnoreCase);
+                obj.SetGroupMembership(groupDns.Count > 0 ? groupDns.ToArray() : null);
+            }
+
+            DSAccount account = AccountFactory.CreateAccount(obj, this.NetBIOSDomainName, _secretDecryptor.Value, _rootKeyResolver, propertySets);
+            if (account != null)
+            {
+                yield return account;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Adds one replication cycle's member links to the membership index, keyed by source group GUID so
+    /// that links arriving in a later cycle than their group object are still recorded.
+    /// </summary>
+    /// <param name="linkedValues">The linked values from one replication cycle, or <see langword="null"/>.</param>
+    /// <param name="membershipIndex">The reverse index to add the member links to.</param>
+    private static void AddMemberLinksToIndex(ReplicatedLinkedValueCollection? linkedValues, GroupMembershipIndex<Guid> membershipIndex)
+    {
+        if (linkedValues == null)
+        {
+            return;
+        }
+
+        foreach (KeyValuePair<Guid, List<ReplicaAttribute>> groupLinks in linkedValues)
+        {
+            Guid groupGuid = groupLinks.Key;
+            foreach (ReplicaAttribute attribute in groupLinks.Value)
+            {
+                if (attribute.Id != AttributeType.Member)
+                {
+                    continue;
+                }
+
+                foreach (byte[] memberValue in attribute.Values)
+                {
+                    Guid? memberGuid = TryGetObjectGuid(memberValue);
+                    if (memberGuid.HasValue)
+                    {
+                        membershipIndex.AddMembership(group: groupGuid, member: memberGuid.Value);
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Extracts the objectGUID from a replicated linked DN value (a DSNAME structure), returning
+    /// <see langword="null"/> if the value is missing or malformed.
+    /// </summary>
+    private static Guid? TryGetObjectGuid(byte[] dsNameBlob)
+    {
+        if (dsNameBlob == null || dsNameBlob.Length == 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            return DSName.Parse(dsNameBlob).ObjectGuid;
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
     }
 
     /// <summary>
@@ -210,6 +342,7 @@ public class DirectoryReplicationClient : IDisposable, IKdsRootKeyResolver
     public DSAccount GetAccount(Guid objectGuid, AccountPropertySets propertySets = AccountPropertySets.All)
     {
         ReplicaObject obj = this._drsConnection.ReplicateSingleObject(objectGuid);
+        this.LoadGroupMembership(obj, propertySets);
         var account = AccountFactory.CreateAccount(obj, this.NetBIOSDomainName, _secretDecryptor.Value, _rootKeyResolver, propertySets);
 
         if (account == null)
@@ -222,6 +355,114 @@ public class DirectoryReplicationClient : IDisposable, IKdsRootKeyResolver
     }
 
     /// <summary>
+    /// Resolves a single replicated object's group membership (memberOf) over LDAP and adds it into the
+    /// object. GetNCChanges never sends back-links, so a single replicated object has no membership of its
+    /// own. So the memberOf back-link is read over LDAP from the same DC instead because the DRSGetMemberships doesnt worked
+    /// in my Testing and Wireshark showed ERROR_INVALID_FUNCTION in the response.
+    /// The result is the object's direct group memberships - the same list as the "Member Of" tab in AD Users and Computers
+    /// (the primary group can be seen the primary group property).
+    /// </summary>
+    private void LoadGroupMembership(ReplicaObject obj, AccountPropertySets propertySets)
+    {
+        if (!propertySets.HasFlag(AccountPropertySets.MemberOf) || obj == null || string.IsNullOrEmpty(obj.DistinguishedName))
+        {
+            return;
+        }
+
+        string[] groups = this.ReadMemberOf(obj.DistinguishedName);
+
+        if (groups != null && groups.Length > 0)
+        {
+            Array.Sort(groups, StringComparer.OrdinalIgnoreCase);
+            obj.SetGroupMembership(groups);
+        }
+    }
+
+    /// <summary>
+    /// Reads the multi-valued memberOf attribute of a single object over LDAP, transparently handling AD's
+    /// range retrieval for objects that are members of more than the server's MaxValRange (1500 by default).
+    /// </summary>
+    /// <param name="distinguishedName">The distinguished name of the object to read.</param>
+    /// <returns>The distinguished names of the groups the object is a direct member of.</returns>
+    private string[] ReadMemberOf(string distinguishedName)
+    {
+        const string attributeName = "memberOf";
+        var groups = new List<string>();
+        var connection = this._ldapConnection.Value;
+
+        // Page through memberOf;range=<start>-* until the server returns a final (asterisk-terminated) range.
+        int rangeStart = 0;
+        while (true)
+        {
+            string rangedAttribute = string.Format(CultureInfo.InvariantCulture, "{0};range={1}-*", attributeName, rangeStart);
+            var request = new SearchRequest(distinguishedName, "(objectClass=*)", SearchScope.Base, rangedAttribute);
+            var response = (SearchResponse)connection.SendRequest(request);
+
+            if (response.Entries.Count == 0)
+            {
+                break;
+            }
+
+            SearchResultEntry entry = response.Entries[0];
+
+            // The server echoes the attribute back with the actual range it returned, e.g. "memberOf;range=0-1499"
+            // (more to come) or "memberOf;range=1500-*" (final chunk); when everything fits it may return a
+            // plain "memberOf". Find whichever variant came back.
+            string returnedName = null;
+            foreach (string name in entry.Attributes.AttributeNames)
+            {
+                if (name.StartsWith(attributeName, StringComparison.OrdinalIgnoreCase))
+                {
+                    returnedName = name;
+                    break;
+                }
+            }
+
+            if (returnedName == null)
+            {
+                // The object is a member of no groups.
+                break;
+            }
+
+            foreach (string groupDistinguishedName in entry.Attributes[returnedName].GetValues(typeof(string)))
+            {
+                groups.Add(groupDistinguishedName);
+            }
+
+            // A plain "memberOf" or a range ending in "-*" is the final chunk.
+            int rangeSeparatorIndex = returnedName.IndexOf("range=", StringComparison.OrdinalIgnoreCase);
+            if (rangeSeparatorIndex < 0 || returnedName.EndsWith("-*", StringComparison.Ordinal))
+            {
+                break;
+            }
+
+            // Otherwise continue from one past the upper bound of the returned range.
+            int upperBoundIndex = returnedName.LastIndexOf('-');
+            int upperBound = int.Parse(returnedName.Substring(upperBoundIndex + 1), CultureInfo.InvariantCulture);
+            rangeStart = upperBound + 1;
+        }
+
+        return groups.ToArray();
+    }
+
+    /// <summary>
+    /// Opens an LDAP connection to the same domain controller, using the same credentials as the replication
+    /// connection. The bind is signed and sealed so that DCs requiring LDAP signing accept it.
+    /// </summary>
+    private LdapConnection CreateLdapConnection()
+    {
+        var identifier = new LdapDirectoryIdentifier(this._server);
+        var connection = this._credential != null
+            ? new LdapConnection(identifier, this._credential, AuthType.Negotiate)
+            : new LdapConnection(identifier) { AuthType = AuthType.Negotiate };
+        connection.SessionOptions.ProtocolVersion = 3;
+        connection.SessionOptions.Signing = true;
+        connection.SessionOptions.Sealing = true;
+        connection.Bind();
+        return connection;
+    }
+
+    /// <summary>
     /// Retrieves a single account by its distinguished name.
     /// </summary>
     /// <param name="distinguishedName">The distinguished name of the account to retrieve.</param>
@@ -231,6 +472,7 @@ public class DirectoryReplicationClient : IDisposable, IKdsRootKeyResolver
     public DSAccount GetAccount(string distinguishedName, AccountPropertySets propertySets = AccountPropertySets.All)
     {
         ReplicaObject obj = this._drsConnection.ReplicateSingleObject(distinguishedName);
+        this.LoadGroupMembership(obj, propertySets);
         return AccountFactory.CreateAccount(obj, this.NetBIOSDomainName, _secretDecryptor.Value, _rootKeyResolver, propertySets) ??
             throw new DirectoryObjectOperationException("The object is not an account.", distinguishedName);
     }
@@ -540,6 +782,11 @@ public class DirectoryReplicationClient : IDisposable, IKdsRootKeyResolver
         {
             this._rpcBinding.Dispose();
             this._rpcBinding = null;
+        }
+
+        if (this._ldapConnection != null && this._ldapConnection.IsValueCreated)
+        {
+            this._ldapConnection.Value.Dispose();
         }
     }
 
